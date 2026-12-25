@@ -47,10 +47,58 @@ if MASK=0 ./install.sh native; then exit 1; fi
 "$PREFIX/bin/wemeet-wayland" 'a b' >"$tmp/args"
 grep -qx -- --env=WEMEET_XWAYLAND=1 "$tmp/args"
 grep -qx 'a b' "$tmp/args"
+# The compatibility mode must keep the desktop display unchanged. Use fake
+# clients and a real pair of temporary Unix sockets, never a real compositor.
+cat >"$tmp/kscreen-doctor" <<'MOCK'
+#!/bin/sh
+echo '{"outputs":[{"enabled":true,"scale":1.25,"size":{"width":2400,"height":1350}},{"enabled":false}]}'
+MOCK
+cat >"$tmp/xdpyinfo" <<'MOCK'
+#!/bin/sh
+test "$DISPLAY" != :0 || exit 3
+printf '  dimensions:    %s pixels\n' "${SIZE:-2400x1350}"
+MOCK
+cat >"$tmp/xrdb" <<'MOCK'
+#!/bin/sh
+test "$DISPLAY" != :0 && grep -qx 'Xft.dpi: 96'
+MOCK
+cat >"$tmp/xwayland-satellite" <<'MOCK'
+#!/bin/sh
+exec python3 -c 'import signal; signal.pause()'
+MOCK
+cat >"$tmp/pgrep" <<'MOCK'
+#!/bin/sh
+test "${RUNNING:-no}" = yes
+MOCK
+cat >"$tmp/client" <<'MOCK'
+#!/bin/sh
+printf '%s %s %s %s %s\n' "$DISPLAY" "$QT_SCALE_FACTOR" "$WEMEET_XWAYLAND" "$WAYLAND_DISPLAY" "$1"
+exit "${CLIENT_RC:-0}"
+MOCK
+ln -s "$tmp/xwayland-satellite" "$tmp/Xwayland"
+chmod +x "$tmp"/{kscreen-doctor,xdpyinfo,xrdb,pgrep,xwayland-satellite}
+unset QT_SCALE_FACTOR WEMEET_SYSTEM_DISPLAY
+./uninstall.sh
+./install.sh --compat native
+run=$PREFIX/bin/wemeet-wayland
+result=$(CLIENT_RC=18 "$run" "a b") && exit 1 || [[ $? == 18 ]]
+[[ $result == :*" 1.25 1 wayland-test a b" ]]
+number=${result%% *}
+[[ $number != :0 && ! -e /tmp/.X11-unix/X${number#:} ]]
+for opt in RUNNING=yes WEMEET_SYSTEM_DISPLAY=1 SIZE=1600x900; do
+    [[ $(env "$opt" "$run" "a b") == ":0  1 wayland-test a b" ]]
+done
+./install.sh native
+[[ ! -e $PREFIX/bin/wemeet-display ]]
+./uninstall.sh
+./install.sh --compat flatpak
+"$run" 'a b' >"$tmp/args"
+grep -qx -- --env=WEMEET_XWAYLAND=1 "$tmp/args"
+grep -qx 'a b' "$tmp/args"
 file="$XDG_DATA_HOME/applications/com.tencent.wemeet.desktop"
 echo unrelated >"$file"
 if ./install.sh flatpak; then exit 1; fi
 ./uninstall.sh
 ./uninstall.sh
 grep -qx unrelated "$file"
-[[ ! -e $PREFIX/bin/wemeet-wayland ]]
+[[ ! -e $PREFIX/bin/wemeet-wayland && ! -e $PREFIX/bin/wemeet-display ]]

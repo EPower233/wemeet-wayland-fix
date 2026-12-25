@@ -15,4 +15,17 @@
 
 彻底退出腾讯会议，从菜单或 `~/.local/bin/wemeet-wayland` 启动。分别共享一次屏幕和窗口，在接收端检查画面。卸载或切换包类型前运行 `./uninstall.sh`。旧脚本改过的权限需逐项检查，此版本不会重置其他人的配置。
 
+## KDE 下的模糊界面和接收黑屏
+
+单屏 KDE Wayland 会话中，若腾讯会议整个界面被放大后发糊，或能看到共享提示但视频区域是黑的，可以选用兼容模式。Fedora 示例
+
+```sh
+sudo dnf install python3 libkscreen xwayland-satellite xdpyinfo xrdb procps-ng
+./install.sh --compat flatpak
+```
+
+重新打开客户端后，启动器按当前显示器的缩放比例交给 Qt 绘制。它为腾讯会议单独启动 Xwayland，使用共享内存和软件渲染，退出时关闭这个显示服务。桌面缩放、其他 X11 应用和系统的屏幕授权保持原样。软件渲染会增加 CPU 开销，需要在实际会议中核对别人共享的画面和帧率。
+
+已有会议进程、多个活动显示器、无法识别尺寸或专用显示服务启动失败时沿用系统显示。要临时切回，完全退出客户端后运行 `WEMEET_SYSTEM_DISPLAY=1 ~/.local/bin/wemeet-wayland`。运行 `./install.sh flatpak` 可撤销兼容模式，保留常规共享启动器。
+
 [诊断说明](docs/TECHNICAL_NOTES.md)列出了已测试的范围和排查方法。
