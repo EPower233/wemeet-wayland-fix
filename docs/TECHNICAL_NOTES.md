@@ -10,6 +10,6 @@
 
 共享选择器负责发出本机画面。接收他人共享时，如果已有共享提示但画面全黑，先确认同一场会议的其他接收端正常，再用相同共享源对比默认启动和 `--compat`。分别记录静止文字是否清楚、窗口缩放后是否恢复、动态内容能否连续更新。若两种方式均失败，还需要检查客户端版本、连接和会议内的接收统计。
 
-兼容模式会按 KDE 报告的缩放设置 Qt（并固定 `QT_FONT_DPI=96`）与 Mesa 软件 GLX。若系统 Xwayland 已暴露完整物理分辨率（如 KDE 启用 `XwaylandClientsScale=true`），直接复用系统显示以实现 1:1 像素合成，避免 `wp_viewport` 整数逻辑尺寸取整带来的微幅拉伸；否则基于 [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) 启动禁用 Glamor 的专用实例，将 Xft DPI 设为 96，要求独立显示器的物理尺寸与 KDE 输出一致。主桌面的 DISPLAY 和 DPI 保持不变。
+兼容模式会按 KDE 报告的缩放设置 Qt（并固定 `QT_FONT_DPI=96`），同时将 GLX 与 EGL 切到 Mesa 软件渲染（Flatpak 侧需显式传入 `--env=__EGL_VENDOR_LIBRARY_FILENAMES=.../50_mesa.json`，因为 `flatpak run` 会过滤宿主环境变量中的该项；未切 EGL 时，NVIDIA 驱动下 `libxcast.so` 的 `EGLCore::create_window_surface` 会在 24-bit X11 窗口上报错 `EGL_BAD_CONFIG 0x3005` 导致接收共享黑屏）。若系统 Xwayland 已暴露完整物理分辨率（如 KDE 启用 `XwaylandClientsScale=true`），直接复用系统显示以实现 1:1 像素合成，避免 `wp_viewport` 整数逻辑尺寸取整带来的微幅拉伸；否则基于 [xwayland-satellite](https://github.com/Supreeeme/xwayland-satellite) 启动禁用 Glamor 的专用实例，将 Xft DPI 设为 96，要求独立显示器的物理尺寸与 KDE 输出一致。主桌面的 DISPLAY 和 DPI 保持不变。
 
 在隔离的 KDE Wayland 会话中，Flatpak 登录页在 100%、125%、150% 下均能显示。125% 时客户端绘制 471×836 像素，桌面布局约 377×669。另用沙箱内的 FFmpeg 解码 60 帧合成 H.264 视频，在 GLX 子窗口逐帧绘制并读取像素。测试不经过腾讯会议的媒体服务器、内部解码器或真实会议。

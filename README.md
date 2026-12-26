@@ -24,7 +24,7 @@ sudo dnf install python3 libkscreen xwayland-satellite xdpyinfo xrdb procps-ng
 ./install.sh --compat flatpak
 ```
 
-重新打开客户端后，启动器按当前显示器的缩放比例交给 Qt 绘制（固定 `QT_FONT_DPI=96` 避免重复缩放）并启用软件 GLX 渲染。若 KDE 已开启“由 X11 应用程序自行缩放”（系统 Xwayland 分辨率与物理显示器一致），会直接复用系统 Xwayland 做 1:1 像素合成，避免独立显示视口整数取整带来的发虚；否则自动启动独立的 `xwayland-satellite` 并在退出时关闭。桌面缩放、其他 X11 应用和系统的屏幕授权保持原样。软件渲染会增加 CPU 开销，需要在实际会议中核对别人共享的画面和帧率。
+重新打开客户端后，启动器按当前显示器的缩放比例交给 Qt 绘制（固定 `QT_FONT_DPI=96` 避免重复缩放），并将 GLX 与 EGL 同时切到 Mesa 软件渲染（为 Flatpak 通过 `--env=__EGL_VENDOR_LIBRARY_FILENAMES=.../50_mesa.json` 显式传入，避免 NVIDIA EGL 在 24-bit X11 视频子窗口上返回 `EGL_BAD_CONFIG (0x3005)` 导致接收共享黑屏）。若 KDE 已开启“由 X11 应用程序自行缩放”（系统 Xwayland 分辨率与物理显示器一致），会直接复用系统 Xwayland 做 1:1 像素合成，避免独立显示视口整数取整带来的发虚；否则自动启动独立的 `xwayland-satellite` 并在退出时关闭。桌面缩放、其他 X11 应用和系统的屏幕授权保持原样。软件渲染会增加 CPU 开销，需要在实际会议中核对别人共享的画面和帧率。
 
 已有会议进程、多个活动显示器、无法识别尺寸或专用显示服务启动失败时沿用系统显示。需要强制使用独立 `xwayland-satellite` 时可运行 `WEMEET_PRIVATE_DISPLAY=1 ~/.local/bin/wemeet-wayland`；要临时切回原生启动，完全退出客户端后运行 `WEMEET_SYSTEM_DISPLAY=1 ~/.local/bin/wemeet-wayland`。运行 `./install.sh flatpak` 可撤销兼容模式，保留常规共享启动器。
 

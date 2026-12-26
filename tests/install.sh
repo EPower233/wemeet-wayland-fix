@@ -105,7 +105,12 @@ done
 ./install.sh --compat flatpak
 "$run" 'a b' >"$tmp/args"
 grep -qx -- --env=WEMEET_XWAYLAND=1 "$tmp/args"
+grep -qx -- "--env=__EGL_VENDOR_LIBRARY_FILENAMES=/usr/lib/$(uname -m)-linux-gnu/GL/default/share/glvnd/egl_vendor.d/50_mesa.json" "$tmp/args"
 grep -qx 'a b' "$tmp/args"
+SYS_SIZE=2400x1350 "$run" 'a b' >"$tmp/sys_args"
+grep -qx -- --env=WEMEET_XWAYLAND=1 "$tmp/sys_args"
+grep -qx -- "--env=__EGL_VENDOR_LIBRARY_FILENAMES=/usr/lib/$(uname -m)-linux-gnu/GL/default/share/glvnd/egl_vendor.d/50_mesa.json" "$tmp/sys_args"
+grep -qx 'a b' "$tmp/sys_args"
 file="$XDG_DATA_HOME/applications/com.tencent.wemeet.desktop"
 echo unrelated >"$file"
 if ./install.sh flatpak; then exit 1; fi
