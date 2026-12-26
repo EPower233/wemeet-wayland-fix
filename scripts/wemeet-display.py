@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # Installed by wemeet-wayland-fix
 # SPDX-License-Identifier: MIT
-"""Run one meeting client on a private, software-rendered Xwayland display."""
+"""Run one meeting client with native KDE scaling and software GLX."""
 import json
 import os
 from pathlib import Path
@@ -26,6 +26,29 @@ def screen():
     if not 1 <= scale <= 4:
         raise ValueError("unexpected desktop scale")
     return scale, (int(size["width"]), int(size["height"]))
+
+
+def display_size(env):
+    try:
+        info = sp.check_output(["xdpyinfo"], env=dict(env, LC_ALL="C"),
+                               stderr=sp.DEVNULL, timeout=5)
+    except (OSError, sp.SubprocessError):
+        return None
+    dims = re.search(rb"dimensions:\s+(\d+)x(\d+)", info)
+    return tuple(map(int, dims.groups())) if dims else None
+
+
+def qt_env(base, scale):
+    env = dict(base)
+    env.update(
+        QT_AUTO_SCREEN_SCALE_FACTOR="0",
+        QT_FONT_DPI="96",
+        QT_SCALE_FACTOR=str(scale),
+        QT_SCALE_FACTOR_ROUNDING_POLICY="PassThrough",
+        LIBGL_ALWAYS_SOFTWARE="1",
+        __GLX_VENDOR_LIBRARY_NAME="mesa",
+    )
+    return env
 
 
 @contextmanager
@@ -54,6 +77,13 @@ def reserve_display():
 
 def run(command):
     scale, expected = screen()
+    if (os.environ.get("WEMEET_PRIVATE_DISPLAY") != "1"
+            and display_size(os.environ) == expected):
+        # System Xwayland already maps 1:1 physical pixels (XwaylandClientsScale=true).
+        # Avoid xwayland-satellite's integer wp_viewport rounding blur while keeping
+        # explicit single-factor Qt scaling and software GLX.
+        return sp.call(command, env=qt_env(os.environ, scale))
+
     satellite = shutil.which("xwayland-satellite") or str(Path.home() / ".local/bin/xwayland-satellite")
     with reserve_display() as (display, listeners):
         fds = tuple(sock.fileno() for sock in listeners)
@@ -64,9 +94,7 @@ def run(command):
             for sock in listeners:
                 sock.close()
             env = dict(os.environ, DISPLAY=display)
-            info = sp.check_output(["xdpyinfo"], env=dict(env, LC_ALL="C"), timeout=5)
-            dims = re.search(rb"dimensions:\s+(\d+)x(\d+)", info)
-            if not dims or tuple(map(int, dims.groups())) != expected:
+            if display_size(env) != expected:
                 raise ValueError("private display does not match the monitor")
             # Satellite can report integer Wayland scale (e.g. 2) for a
             # fractional output. Apply exactly one scale factor in Qt.
@@ -74,11 +102,8 @@ def run(command):
                    env=env, check=True, timeout=3)
             if server.poll() is not None:
                 raise OSError("private Xwayland exited")
-            env.update(QT_AUTO_SCREEN_SCALE_FACTOR="0", QT_SCALE_FACTOR=str(scale),
-                       QT_SCALE_FACTOR_ROUNDING_POLICY="PassThrough",
-                       LIBGL_ALWAYS_SOFTWARE="1", __GLX_VENDOR_LIBRARY_NAME="mesa")
             # Keep the Wayland session and portal available to the share module.
-            return sp.call(command, env=env)
+            return sp.call(command, env=qt_env(env, scale))
         finally:
             server.terminate()
             try:

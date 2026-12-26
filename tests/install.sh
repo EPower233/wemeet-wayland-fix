@@ -55,7 +55,11 @@ echo '{"outputs":[{"enabled":true,"scale":1.25,"size":{"width":2400,"height":135
 MOCK
 cat >"$tmp/xdpyinfo" <<'MOCK'
 #!/bin/sh
-test "$DISPLAY" != :0 || exit 3
+if [ "$DISPLAY" = :0 ]; then
+    [ -n "${SYS_SIZE:-}" ] || exit 3
+    printf '  dimensions:    %s pixels\n' "$SYS_SIZE"
+    exit 0
+fi
 printf '  dimensions:    %s pixels\n' "${SIZE:-2400x1350}"
 MOCK
 cat >"$tmp/xrdb" <<'MOCK'
@@ -72,21 +76,28 @@ test "${RUNNING:-no}" = yes
 MOCK
 cat >"$tmp/client" <<'MOCK'
 #!/bin/sh
-printf '%s %s %s %s %s\n' "$DISPLAY" "$QT_SCALE_FACTOR" "$WEMEET_XWAYLAND" "$WAYLAND_DISPLAY" "$1"
+printf '%s %s %s %s %s %s %s\n' "$DISPLAY" "$QT_SCALE_FACTOR" "${QT_FONT_DPI:-}" "${LIBGL_ALWAYS_SOFTWARE:-}" "$WEMEET_XWAYLAND" "$WAYLAND_DISPLAY" "$1"
 exit "${CLIENT_RC:-0}"
 MOCK
 ln -s "$tmp/xwayland-satellite" "$tmp/Xwayland"
 chmod +x "$tmp"/{kscreen-doctor,xdpyinfo,xrdb,pgrep,xwayland-satellite}
-unset QT_SCALE_FACTOR WEMEET_SYSTEM_DISPLAY
+unset QT_SCALE_FACTOR QT_FONT_DPI LIBGL_ALWAYS_SOFTWARE WEMEET_SYSTEM_DISPLAY WEMEET_PRIVATE_DISPLAY SYS_SIZE
 ./uninstall.sh
 ./install.sh --compat native
 run=$PREFIX/bin/wemeet-wayland
 result=$(CLIENT_RC=18 "$run" "a b") && exit 1 || [[ $? == 18 ]]
-[[ $result == :*" 1.25 1 wayland-test a b" ]]
+[[ $result == :*" 1.25 96 1 1 wayland-test a b" ]]
 number=${result%% *}
 [[ $number != :0 && ! -e /tmp/.X11-unix/X${number#:} ]]
+# When KDE already exposes native physical pixels on :0 (XwaylandClientsScale=true),
+# reuse :0 directly with QT_FONT_DPI=96 and software GLX to avoid viewport rounding.
+sys_res=$(SYS_SIZE=2400x1350 "$run" "a b")
+[[ $sys_res == ":0 1.25 96 1 1 wayland-test a b" ]]
+# WEMEET_PRIVATE_DISPLAY=1 forces the private xwayland-satellite path even then.
+priv_res=$(SYS_SIZE=2400x1350 WEMEET_PRIVATE_DISPLAY=1 "$run" "a b")
+[[ $priv_res == :*" 1.25 96 1 1 wayland-test a b" && ${priv_res%% *} != :0 ]]
 for opt in RUNNING=yes WEMEET_SYSTEM_DISPLAY=1 SIZE=1600x900; do
-    [[ $(env "$opt" "$run" "a b") == ":0  1 wayland-test a b" ]]
+    [[ $(env "$opt" "$run" "a b") == ":0    1 wayland-test a b" ]]
 done
 ./install.sh native
 [[ ! -e $PREFIX/bin/wemeet-display ]]
